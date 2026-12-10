@@ -1,5 +1,5 @@
 //@version=6
-indicator("QUANTFLOW AI PRO", shortname="QF_AI_PRO", overlay=true,
+indicator("QUANTFLOW AI PRO", overlay=true,
     max_labels_count=500, max_lines_count=140, max_boxes_count=140)
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -25,7 +25,7 @@ cLineDim = color.rgb(70, 70, 80)
 // INPUTS
 // ═════════════════════════════════════════════════════════════════════════════
 grpSig = "═ SIGNAL ENGINE"
-confThreshold = input.int(75, "Confidence Threshold (0-100)", min=1, max=100, group=grpSig,
+confThreshold = input.int(75, "Confidence Threshold (0-100)", minval=1, maxval=100, group=grpSig,
     tooltip="Minimum confluence score required to fire a signal. Higher = fewer, higher-quality signals.")
 useTrend = input.bool(true, "Require EMA Trend Alignment", group=grpSig)
 useStruct = input.bool(true, "Require Market Structure Confirmation", group=grpSig)
@@ -63,7 +63,7 @@ volLen   = input.int(20, "Volume Average Lookback", group=grpVol2)
 relVol   = input.float(1.2, "Relative Volume Threshold", step=0.1, group=grpVol2)
 
 grpStruct = "═ MARKET STRUCTURE"
-swingLen   = input.int(10, "Swing Lookback", min=3, max=100, group=grpStruct)
+swingLen   = input.int(10, "Swing Lookback", minval=3, maxval=100, group=grpStruct)
 useFVG     = input.bool(true, "Detect Fair Value Gaps", group=grpStruct)
 useLiqSweep= input.bool(true, "Detect Liquidity Sweeps", group=grpStruct)
 
@@ -79,8 +79,8 @@ extOpposite = input.bool(true, "Exit Warning: Opposite Signal", group=grpExit)
 extVWAP     = input.bool(true, "Exit Warning: VWAP Loss / Recovery", group=grpExit)
 extStruct   = input.bool(true, "Exit Warning: Structure Break", group=grpExit)
 extMom      = input.bool(true, "Exit Warning: Momentum Weakening", group=grpExit)
-watchN      = input.int(1, "Warnings → WATCH EXIT", min=1, max=6, group=grpExit)
-soonN       = input.int(3, "Warnings → EXIT SOON", min=1, max=6, group=grpExit)
+watchN      = input.int(1, "Warnings → WATCH EXIT", minval=1, maxval=6, group=grpExit)
+soonN       = input.int(3, "Warnings → EXIT SOON", minval=1, maxval=6, group=grpExit)
 
 grpDash = "═ DASHBOARD"
 showDash   = input.bool(true, "Show Dashboard", group=grpDash)
@@ -186,7 +186,8 @@ htfBear = request.security(syminfo.tickerid, htfTF, close < ta.ema(close, emaSlo
 // CONFLUENCE SCORING (0-100)
 // ═════════════════════════════════════════════════════════════════════════════
 // BUY score
-bBuy = 0; mBuy = 0
+bBuy = 0
+mBuy = 0
 if useTrend
     mBuy += 25
     if trendBull: bBuy += 25
@@ -209,7 +210,8 @@ if useHTF
 confBuy = mBuy > 0 ? round(bBuy / mBuy * 100) : 0
 
 // SELL score (mirror)
-bSell = 0; mSell = 0
+bSell = 0
+mSell = 0
 if useTrend
     mSell += 25
     if trendBear: bSell += 25
@@ -298,8 +300,11 @@ if not trActive
         trLo     := low
         trBars   := 0
         trTPHit  := 0
-        tpHitEvt := false; slHitEvt := false; exitNowEvt := false
-        exitState := "ACTIVE"; exitReasons := ""
+        tpHitEvt := false
+        slHitEvt := false
+        exitNowEvt := false
+        exitState := "ACTIVE"
+        exitReasons := ""
         if visLvl
             lEntry := line.new(bar_index, entry, bar_index, entry, color=color.new(cNeutral, 40), width=1, style=line.style_dashed)
             lSL    := line.new(bar_index, sl,     bar_index, sl,     color=cDown, width=1, style=line.style_dashed)
@@ -326,8 +331,11 @@ if not trActive
         trLo     := low
         trBars   := 0
         trTPHit  := 0
-        tpHitEvt := false; slHitEvt := false; exitNowEvt := false
-        exitState := "ACTIVE"; exitReasons := ""
+        tpHitEvt := false
+        slHitEvt := false
+        exitNowEvt := false
+        exitState := "ACTIVE"
+        exitReasons := ""
         if visLvl
             lEntry := line.new(bar_index, entry, bar_index, entry, color=color.new(cNeutral, 40), width=1, style=line.style_dashed)
             lSL    := line.new(bar_index, sl,     bar_index, sl,     color=cUp,   width=1, style=line.style_dashed)
@@ -376,22 +384,28 @@ if trActive
 
     if trDir == 1
         if trTPHit < 1 and high >= trTP1
-            trTPHit := 1; tpHitEvt := true
+            trTPHit := 1
+            tpHitEvt := true
         if trTPHit < 2 and high >= trTP2
-            trTPHit := 2; tpHitEvt := true
+            trTPHit := 2
+            tpHitEvt := true
         if trTPHit < 3 and high >= trTP3
-            trTPHit := 3; tpHitEvt := true
+            trTPHit := 3
+            tpHitEvt := true
         if low <= trSL
             slHitEvt := true
         if low <= trTrail and trTrail > trEntry - atrVal * atrSL
             exitNowEvt := true
     else
         if trTPHit < 1 and low <= trTP1
-            trTPHit := 1; tpHitEvt := true
+            trTPHit := 1
+            tpHitEvt := true
         if trTPHit < 2 and low <= trTP2
-            trTPHit := 2; tpHitEvt := true
+            trTPHit := 2
+            tpHitEvt := true
         if trTPHit < 3 and low <= trTP3
-            trTPHit := 3; tpHitEvt := true
+            trTPHit := 3
+            tpHitEvt := true
         if high >= trSL
             slHitEvt := true
         if high >= trTrail and trTrail < trEntry + atrVal * atrSL
@@ -402,22 +416,29 @@ if trActive
     reasons := ""
     long = trDir == 1
     if extMom and ((long and rsiDn and rsiVal < 50) or (not long and rsiUp and rsiVal > 50))
-        warn := warn + 1; reasons := reasons + "Momentum weakening; "
+        warn := warn + 1
+        reasons := reasons + "Momentum weakening; "
     if ((long and macdHistDn and macdHist < 0) or (not long and macdHistUp and macdHist > 0))
-        warn := warn + 1; reasons := reasons + "MACD momentum shift; "
+        warn := warn + 1
+        reasons := reasons + "MACD momentum shift; "
     if extStruct and ((long and bearBOS) or (not long and bullBOS))
-        warn := warn + 1; reasons := reasons + "Market structure break; "
+        warn := warn + 1
+        reasons := reasons + "Market structure break; "
     if extOpposite and ((long and sellSig) or (not long and buySig))
-        warn := warn + 1; reasons := reasons + "Opposite signal forming; "
+        warn := warn + 1
+        reasons := reasons + "Opposite signal forming; "
     if extVWAP and ((long and pxBelowVWAP) or (not long and pxAboveVWAP))
         reasons := reasons + (long ? "VWAP support lost; " : "VWAP resistance lost; ")
         warn := warn + 1
     if atrVal > atrVal[1] * 1.5
-        warn := warn + 1; reasons := reasons + "Volatility spike; "
+        warn := warn + 1
+        reasons := reasons + "Volatility spike; "
     if long and not na(sh) and high >= sh * (1 - atrVal / 1000)
-        warn := warn + 1; reasons := reasons + "Near resistance zone; "
+        warn := warn + 1
+        reasons := reasons + "Near resistance zone; "
     if not long and not na(sl) and low <= sl * (1 + atrVal / 1000)
-        warn := warn + 1; reasons := reasons + "Near support zone; "
+        warn := warn + 1
+        reasons := reasons + "Near support zone; "
 
     // Resolve exit state (SL/EXIT NOW close the trade; TP does not close)
     if slHitEvt
@@ -462,12 +483,24 @@ if trActive
 
         trActive := false
         trDir := 0
-        if not na(lEntry): line.delete(lEntry); lEntry := na
-        if not na(lSL):    line.delete(lSL);    lSL := na
-        if not na(lTP1):   line.delete(lTP1);   lTP1 := na
-        if not na(lTP2):   line.delete(lTP2);   lTP2 := na
-        if not na(lTP3):   line.delete(lTP3);   lTP3 := na
-        if not na(lTrail): line.delete(lTrail); lTrail := na
+        if not na(lEntry)
+            line.delete(lEntry)
+            lEntry := na
+        if not na(lSL)
+            line.delete(lSL)
+            lSL := na
+        if not na(lTP1)
+            line.delete(lTP1)
+            lTP1 := na
+        if not na(lTP2)
+            line.delete(lTP2)
+            lTP2 := na
+        if not na(lTP3)
+            line.delete(lTP3)
+            lTP3 := na
+        if not na(lTrail)
+            line.delete(lTrail)
+            lTrail := na
         exitState := slHitEvt ? "SL HIT" : "EXIT NOW"
         exitReasons := slHitEvt ? "Stop loss triggered" : (exitReasons == "" ? "Trailing stop triggered" : exitReasons)
     else
@@ -588,15 +621,20 @@ if showDash and not na(dt) and barstate.islast
     table.cell(dt, 1, 11, "", cText, dashSize, align.left, cPanel)
     table.cell(dt, 2, 11, "", cText, dashSize, align.left, cPanel)
     if buySig
-        sigTxt = "BUY"; sigCol = cUp
+        sigTxt = "BUY"
+        sigCol = cUp
     else if sellSig
-        sigTxt = "SELL"; sigCol = cDown
+        sigTxt = "SELL"
+        sigCol = cDown
     else if devBuy
-        sigTxt = "DEVELOPING BUY"; sigCol = cNeonWarn
+        sigTxt = "DEVELOPING BUY"
+        sigCol = cNeonWarn
     else if devSell
-        sigTxt = "DEVELOPING SELL"; sigCol = cNeonWarn
+        sigTxt = "DEVELOPING SELL"
+        sigCol = cNeonWarn
     else
-        sigTxt = "WAIT"; sigCol = cNeutral
+        sigTxt = "WAIT"
+        sigCol = cNeutral
     confTxt = buySig ? tostring(confBuy) + "%" : sellSig ? tostring(confSell) + "%" : "-"
     confCol = buySig ? cUp : sellSig ? cDown : cTextDim
     qual = confBuy >= 85 or confSell >= 85 ? "PREMIUM" : (confBuy >= 70 or confSell >= 70 ? "HIGH" : "STANDARD")
