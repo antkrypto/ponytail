@@ -1,6 +1,6 @@
 //@version=6
 indicator("QUANTFLOW AI PRO", shortname="QF_AI_PRO", overlay=true,
-    max_labels_count=600, max_lines_count=140, max_boxes_count=140)
+    max_labels_count=500, max_lines_count=140, max_boxes_count=140)
 
 // ═════════════════════════════════════════════════════════════════════════════
 // PAINTING PALETTE — dark charcoal / black, white & grey, neon accents, NO purple
