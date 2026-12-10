@@ -190,23 +190,29 @@ bBuy = 0
 mBuy = 0
 if useTrend
     mBuy += 25
-    if trendBull: bBuy += 25
+    if trendBull
+        bBuy += 25
 mBuy += 15
-if pxAboveVWAP: bBuy += 15
+if pxAboveVWAP
+    bBuy += 15
 mBuy += 20
-if rsiVal > 50 and rsiVal < rsiOb and macdBull: bBuy += 20
+if rsiVal > 50 and rsiVal < rsiOb and macdBull
+    bBuy += 20
 mBuy += 15
 if useStruct
     mBuy += 15
-    if structBull: bBuy += 15
+    if structBull
+        bBuy += 15
 mBuy += 10
 if useVol
     mBuy += 10
-    if volStrong: bBuy += 10
+    if volStrong
+        bBuy += 10
 mBuy += 10
 if useHTF
     mBuy += 10
-    if htfBull: bBuy += 10
+    if htfBull
+        bBuy += 10
 confBuy = mBuy > 0 ? round(bBuy / mBuy * 100) : 0
 
 // SELL score (mirror)
@@ -214,23 +220,29 @@ bSell = 0
 mSell = 0
 if useTrend
     mSell += 25
-    if trendBear: bSell += 25
+    if trendBear
+        bSell += 25
 mSell += 15
-if pxBelowVWAP: bSell += 15
+if pxBelowVWAP
+    bSell += 15
 mSell += 20
-if rsiVal < 50 and rsiVal > rsiOs and macdBear: bSell += 20
+if rsiVal < 50 and rsiVal > rsiOs and macdBear
+    bSell += 20
 mSell += 15
 if useStruct
     mSell += 15
-    if structBear: bSell += 15
+    if structBear
+        bSell += 15
 mSell += 10
 if useVol
     mSell += 10
-    if volStrong: bSell += 10
+    if volStrong
+        bSell += 10
 mSell += 10
 if useHTF
     mSell += 10
-    if htfBear: bSell += 10
+    if htfBear
+        bSell += 10
 confSell = mSell > 0 ? round(bSell / mSell * 100) : 0
 
 // Confirmed signals (close-based, no repainting)
@@ -365,11 +377,16 @@ if trActive
 
     // Update level lines
     if visLvl
-        if not na(lEntry): line.set_xy2(lEntry, bar_index, trEntry)
-        if not na(lSL):    line.set_xy2(lSL,    bar_index, trSL)
-        if not na(lTP1):   line.set_xy2(lTP1,   bar_index, trTP1)
-        if not na(lTP2):   line.set_xy2(lTP2,   bar_index, trTP2)
-        if not na(lTP3):   line.set_xy2(lTP3,   bar_index, trTP3)
+        if not na(lEntry)
+            line.set_xy2(lEntry, bar_index, trEntry)
+if not na(lSL)
+            line.set_xy2(lSL, bar_index, trSL)
+if not na(lTP1)
+            line.set_xy2(lTP1, bar_index, trTP1)
+if not na(lTP2)
+            line.set_xy2(lTP2, bar_index, trTP2)
+if not na(lTP3)
+            line.set_xy2(lTP3, bar_index, trTP3)
     if visTrail and not na(lTrail)
         line.set_xy2(lTrail, bar_index, trTrail)
 
@@ -544,20 +561,24 @@ var box bxRes = na
 var box bxSup = na
 if visSR
     if not na(ph)
-        if not na(bxRes): box.delete(bxRes)
+        if not na(bxRes)
+            box.delete(bxRes)
         bxRes := box.new(bar_index - swingLen, ph, bar_index, ph * 0.9985, border_color=cNeonWarn, bgcolor=cZoneWarn)
     if not na(pl)
-        if not na(bxSup): box.delete(bxSup)
+        if not na(bxSup)
+            box.delete(bxSup)
         bxSup := box.new(bar_index - swingLen, pl * 1.0015, bar_index, pl, border_color=cNeonBuy, bgcolor=cZoneBuy)
 
 // FVG zones (latest only)
 var box bxFVG = na
 if visStruct and useFVG
     if bullFVG
-        if not na(bxFVG): box.delete(bxFVG)
+        if not na(bxFVG)
+            box.delete(bxFVG)
         bxFVG := box.new(bar_index - 2, low, bar_index, high[2], border_color=cUp, bgcolor=color.new(cUp, 85))
     else if bearFVG
-        if not na(bxFVG): box.delete(bxFVG)
+        if not na(bxFVG)
+            box.delete(bxFVG)
         bxFVG := box.new(bar_index - 2, low[2], bar_index, high, border_color=cDown, bgcolor=color.new(cDown, 85))
 
 // ═════════════════════════════════════════════════════════════════════════════
