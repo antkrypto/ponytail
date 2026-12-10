@@ -1,0 +1,720 @@
+//@version=6
+indicator("QUANTFLOW AI PRO", shortname="QF_AI_PRO", overlay=true,
+    max_labels_count=600, max_lines_count=140, max_boxes_count=140)
+
+// ═════════════════════════════════════════════════════════════════════════════
+// PAINTING PALETTE — dark charcoal / black, white & grey, neon accents, NO purple
+// ═════════════════════════════════════════════════════════════════════════════
+cBg      = color.rgb(16, 16, 20)   // near black
+cPanel   = color.rgb(24, 24, 30)   // charcoal panel
+cText    = color.rgb(228, 228, 232) // white
+cTextDim = color.rgb(148, 148, 158) // grey
+cNeonBuy = color.rgb(0, 240, 170)   // neon mint (BUY)
+cNeonSell= color.rgb(255, 55, 65)   // neon red (SELL)
+cNeonWarn= color.rgb(255, 176, 0)   // amber (warnings)
+cNeonInfo= color.rgb(0, 190, 255)   // cyan (info)
+cUp      = color.rgb(0, 220, 160)
+cDown    = color.rgb(255, 65, 80)
+cNeutral = color.rgb(110, 110, 120)
+cZoneBuy = color.new(cNeonBuy, 85)
+cZoneSell= color.new(cNeonSell, 85)
+cZoneWarn= color.new(cNeonWarn, 85)
+cLineDim = color.rgb(70, 70, 80)
+
+// ═════════════════════════════════════════════════════════════════════════════
+// INPUTS
+// ═════════════════════════════════════════════════════════════════════════════
+grpSig = "═ SIGNAL ENGINE"
+confThreshold = input.int(75, "Confidence Threshold (0-100)", min=1, max=100, group=grpSig,
+    tooltip="Minimum confluence score required to fire a signal. Higher = fewer, higher-quality signals.")
+useTrend = input.bool(true, "Require EMA Trend Alignment", group=grpSig)
+useStruct = input.bool(true, "Require Market Structure Confirmation", group=grpSig)
+useVol = input.bool(true, "Require Volume Confirmation", group=grpSig)
+useHTF = input.bool(true, "Require Higher-Timeframe Trend Confirmation", group=grpSig)
+
+grpEma = "═ TREND — EMA"
+emaFast = input.int(20, "EMA Fast", group=grpEma)
+emaMed  = input.int(50, "EMA Medium", group=grpEma)
+emaSlow = input.int(200, "EMA Slow / Trend", group=grpEma)
+htfTF   = input.string("60", "Higher-Timeframe (minutes)", group=grpEma)
+
+grpVwap = "═ VWAP"
+// Session-anchored VWAP (resets each day; no lookahead)
+
+grpMom = "═ MOMENTUM — RSI / MACD"
+rsiLen     = input.int(14, "RSI Length", group=grpMom)
+rsiOb      = input.int(70, "RSI Overbought", group=grpMom)
+rsiOs      = input.int(30, "RSI Oversold", group=grpMom)
+macdFast   = input.int(12, "MACD Fast", group=grpMom)
+macdSlow   = input.int(26, "MACD Slow", group=grpMom)
+macdSignal = input.int(9,  "MACD Signal", group=grpMom)
+
+grpAdx = "═ TREND STRENGTH — ADX"
+adxLen = input.int(14, "ADX Length", group=grpAdx)
+adxThr = input.int(20, "ADX Trend Threshold", group=grpAdx)
+
+grpAtr = "═ VOLATILITY — ATR"
+atrLen   = input.int(14, "ATR Length", group=grpAtr)
+atrSL    = input.float(1.5, "Stop Loss (ATR x)", step=0.1, group=grpAtr)
+atrTrail = input.float(2.0, "Trailing Stop (ATR x)", step=0.1, group=grpAtr)
+
+grpVol2 = "═ VOLUME"
+volLen   = input.int(20, "Volume Average Lookback", group=grpVol2)
+relVol   = input.float(1.2, "Relative Volume Threshold", step=0.1, group=grpVol2)
+
+grpStruct = "═ MARKET STRUCTURE"
+swingLen   = input.int(10, "Swing Lookback", min=3, max=100, group=grpStruct)
+useFVG     = input.bool(true, "Detect Fair Value Gaps", group=grpStruct)
+useLiqSweep= input.bool(true, "Detect Liquidity Sweeps", group=grpStruct)
+
+grpTP = "═ TAKE PROFIT / RISK"
+tp1Mult = input.float(1.0, "TP1 (Risk Multiple)", step=0.1, group=grpTP)
+tp2Mult = input.float(2.0, "TP2 (Risk Multiple)", step=0.1, group=grpTP)
+tp3Mult = input.float(3.0, "TP3 (Risk Multiple)", step=0.1, group=grpTP)
+commPct = input.float(0.10, "Commission % (per side)", step=0.01, group=grpTP)
+slippPct= input.float(0.05, "Slippage %", step=0.01, group=grpTP)
+
+grpExit = "═ EXIT ENGINE"
+extOpposite = input.bool(true, "Exit Warning: Opposite Signal", group=grpExit)
+extVWAP     = input.bool(true, "Exit Warning: VWAP Loss / Recovery", group=grpExit)
+extStruct   = input.bool(true, "Exit Warning: Structure Break", group=grpExit)
+extMom      = input.bool(true, "Exit Warning: Momentum Weakening", group=grpExit)
+watchN      = input.int(1, "Warnings → WATCH EXIT", min=1, max=6, group=grpExit)
+soonN       = input.int(3, "Warnings → EXIT SOON", min=1, max=6, group=grpExit)
+
+grpDash = "═ DASHBOARD"
+showDash   = input.bool(true, "Show Dashboard", group=grpDash)
+dashPosS   = input.string("top_right", "Position", options=["top_right","top_left","bottom_right","bottom_left"], group=grpDash)
+dashSizeS  = input.string("Normal", "Text Size", options=["Small","Normal","Large"], group=grpDash)
+
+grpVis = "═ CHART VISUALS"
+visSig   = input.bool(true, "Buy/Sell Markers", group=grpVis)
+visLvl   = input.bool(true, "Entry / SL / TP Lines", group=grpVis)
+visTrail = input.bool(true, "Trailing Stop Line", group=grpVis)
+visSR    = input.bool(true, "Support/Resistance Zones", group=grpVis)
+visStruct= input.bool(true, "Structure (BOS/CHoCH/FVG)", group=grpVis)
+visExit  = input.bool(true, "Exit Warning Markers", group=grpVis)
+
+grpAler = "═ ALERTS"
+alBuy   = input.bool(true, "Alert: BUY Signal", group=grpAler)
+alSell  = input.bool(true, "Alert: SELL Signal", group=grpAler)
+alTP    = input.bool(true, "Alert: Take Profit Hit", group=grpAler)
+alSL    = input.bool(true, "Alert: Stop Loss Hit", group=grpAler)
+alExit  = input.bool(true, "Alert: Exit Warning", group=grpAler)
+
+// ═════════════════════════════════════════════════════════════════════════════
+// CORE CALCULATIONS — confirmed close data only (no repainting)
+// ═════════════════════════════════════════════════════════════════════════════
+emaF = ta.ema(close, emaFast)
+emaM = ta.ema(close, emaMed)
+emaS = ta.ema(close, emaSlow)
+
+trendBull = close > emaF and emaF > emaM and emaM > emaS
+trendBear = close < emaF and emaF < emaM and emaM < emaS
+trendNeu  = not trendBull and not trendBear
+
+// Session-anchored VWAP (resets each day; cumulative, no lookahead)
+newDay = ta.change(time("D")) != 0
+var float cvTypVol = 0.0
+var float cvVol    = 0.0
+if newDay
+    cvTypVol := 0.0
+    cvVol    := 0.0
+cvTypVol := cvTypVol + ((high + low + close) / 3) * volume
+cvVol    := cvVol + volume
+vwapVal = cvVol > 0 ? cvTypVol / cvVol : na
+pxAboveVWAP = not na(vwapVal) and close > vwapVal
+pxBelowVWAP = not na(vwapVal) and close < vwapVal
+
+// RSI / MACD
+rsiVal = ta.rsi(close, rsiLen)
+rsiUp  = rsiVal > rsiVal[1]
+rsiDn  = rsiVal < rsiVal[1]
+macdLine, macdSigLine, macdHist = ta.macd(close, macdFast, macdSlow, macdSignal)
+macdBull = macdLine > macdSigLine and macdHist > 0
+macdBear = macdLine < macdSigLine and macdHist < 0
+macdHistUp   = macdHist > macdHist[1]
+macdHistDn   = macdHist < macdHist[1]
+
+// ADX / DI
+[pDI, mDI, adxVal] = ta.dmi(adxLen, adxLen)
+strongTrend = adxVal > adxThr
+
+// ATR
+atrVal = ta.atr(atrLen)
+
+// Volume / Relative Volume
+volAvg = ta.sma(volume, volLen)
+relVolume = volAvg > 0 ? volume / volAvg : 1.0
+volStrong = relVolume >= relVol
+
+// Swing highs / lows (confirmed pivots, no repainting)
+ph = ta.pivothigh(high, swingLen, swingLen)
+pl = ta.pivotlow(low, swingLen, swingLen)
+var float sh = na
+var float sl = na
+if not na(ph)
+    sh := ph
+if not na(pl)
+    sl := pl
+
+bullBOS = not na(sh) and high > sh
+bearBOS = not na(sl) and low < sl
+
+// CHoCH: structure break in the direction of an emerging trend while prior trend opposed
+bullCHOCH = bullBOS and trendBear[1]
+bearCHOCH = bearBOS and trendBull[1]
+
+// Fair Value Gaps (3-candle imbalance)
+bullFVG = useFVG and low > high[2]
+bearFVG = useFVG and high < low[2]
+
+// Liquidity sweeps: wick beyond recent swing, close back inside
+recentHi = ta.highest(high, swingLen)[1]
+recentLo = ta.lowest(low, swingLen)[1]
+bullSweep = useLiqSweep and not na(recentHi) and high > recentHi and close < recentHi
+bearSweep = useLiqSweep and not na(recentLo) and low < recentLo and close > recentLo
+
+structBull = bullBOS or bullCHOCH or bullFVG or bullSweep
+structBear = bearBOS or bearCHOCH or bearFVG or bearSweep
+
+// Higher-timeframe confirmation (no lookahead)
+htfBull = request.security(syminfo.tickerid, htfTF, close > ta.ema(close, emaSlow), lookahead=barmerge.lookahead_off)
+htfBear = request.security(syminfo.tickerid, htfTF, close < ta.ema(close, emaSlow), lookahead=barmerge.lookahead_off)
+
+// ═════════════════════════════════════════════════════════════════════════════
+// CONFLUENCE SCORING (0-100)
+// ═════════════════════════════════════════════════════════════════════════════
+// BUY score
+bBuy = 0; mBuy = 0
+if useTrend
+    mBuy += 25
+    if trendBull: bBuy += 25
+mBuy += 15
+if pxAboveVWAP: bBuy += 15
+mBuy += 20
+if rsiVal > 50 and rsiVal < rsiOb and macdBull: bBuy += 20
+mBuy += 15
+if useStruct
+    mBuy += 15
+    if structBull: bBuy += 15
+mBuy += 10
+if useVol
+    mBuy += 10
+    if volStrong: bBuy += 10
+mBuy += 10
+if useHTF
+    mBuy += 10
+    if htfBull: bBuy += 10
+confBuy = mBuy > 0 ? round(bBuy / mBuy * 100) : 0
+
+// SELL score (mirror)
+bSell = 0; mSell = 0
+if useTrend
+    mSell += 25
+    if trendBear: bSell += 25
+mSell += 15
+if pxBelowVWAP: bSell += 15
+mSell += 20
+if rsiVal < 50 and rsiVal > rsiOs and macdBear: bSell += 20
+mSell += 15
+if useStruct
+    mSell += 15
+    if structBear: bSell += 15
+mSell += 10
+if useVol
+    mSell += 10
+    if volStrong: bSell += 10
+mSell += 10
+if useHTF
+    mSell += 10
+    if htfBear: bSell += 10
+confSell = mSell > 0 ? round(bSell / mSell * 100) : 0
+
+// Confirmed signals (close-based, no repainting)
+buySig  = confBuy >= confThreshold and (not useTrend or trendBull) and (not useStruct or structBull) and (not useVol or volStrong) and (not useHTF or htfBull)
+sellSig = confSell >= confThreshold and (not useTrend or trendBear) and (not useStruct or structBear) and (not useVol or volStrong) and (not useHTF or htfBear)
+
+// Developing setups (approaching threshold)
+devBuy  = not buySig and confBuy >= confThreshold - 15 and confBuy < confThreshold
+devSell = not sellSig and confSell >= confThreshold - 15 and confSell < confThreshold
+
+// ═════════════════════════════════════════════════════════════════════════════
+// TRADE MANAGEMENT ENGINE (virtual / paper tracking)
+// ═════════════════════════════════════════════════════════════════════════════
+var bool   trActive = false
+var int    trDir    = 0        // 1 long, -1 short, 0 flat
+var float  trEntry  = na
+var float  trSL     = na
+var float  trTP1    = na
+var float  trTP2    = na
+var float  trTP3    = na
+var float  trTrail  = na
+var int    trTPHit  = 0        // 0..3
+var float  trHi     = na
+var float  trLo     = na
+var int    trBars   = 0
+
+var int    totTrades = 0
+var int    winTrades = 0
+var int    lossTrades = 0
+var float  grossProf = 0.0
+var float  grossLoss = 0.0
+var float  equity    = 0.0
+var float  peakEq    = 0.0
+var float  maxDD     = 0.0
+var float  sumRR     = 0.0
+
+var bool   tpHitEvt  = false
+var bool   slHitEvt  = false
+var bool   exitNowEvt= false
+var string exitState = "NO TRADE"
+var string exitReasons = ""
+var float  unRealized = 0.0
+var float  unRealizedPct = 0.0
+
+var line lEntry = na
+var line lSL    = na
+var line lTP1   = na
+var line lTP2   = na
+var line lTP3   = na
+var line lTrail = na
+
+// ---- Open new trade (only when flat) ----
+if not trActive
+    if buySig
+        risk   = atrVal * atrSL
+        entry  = close
+        sl     = entry - risk
+        trActive := true
+        trDir    := 1
+        trEntry  := entry
+        trSL     := sl
+        trTP1    := entry + risk * tp1Mult
+        trTP2    := entry + risk * tp2Mult
+        trTP3    := entry + risk * tp3Mult
+        trTrail  := entry - atrVal * atrTrail
+        trHi     := high
+        trLo     := low
+        trBars   := 0
+        trTPHit  := 0
+        tpHitEvt := false; slHitEvt := false; exitNowEvt := false
+        exitState := "ACTIVE"; exitReasons := ""
+        if visLvl
+            lEntry := line.new(bar_index, entry, bar_index, entry, color=color.new(cNeutral, 40), width=1, style=line.style_dashed)
+            lSL    := line.new(bar_index, sl,     bar_index, sl,     color=cDown, width=1, style=line.style_dashed)
+            lTP1   := line.new(bar_index, trTP1,  bar_index, trTP1,  color=cUp,   width=1, style=line.style_dashed)
+            lTP2   := line.new(bar_index, trTP2,  bar_index, trTP2,  color=cUp,   width=1, style=line.style_dashed)
+            lTP3   := line.new(bar_index, trTP3,  bar_index, trTP3,  color=cUp,   width=1, style=line.style_dashed)
+        if visTrail
+            lTrail := line.new(bar_index, trTrail, bar_index, trTrail, color=cNeonWarn, width=2, style=line.style_dotted)
+        if visSig
+            label.new(bar_index, low, "BUY  Entry " + tostring(entry, "#.##"), style=label.style_label_up, color=cUp, textcolor=color.black, size=size.small, yloc=yloc.belowbar)
+    else if sellSig
+        risk   = atrVal * atrSL
+        entry  = close
+        sl     = entry + risk
+        trActive := true
+        trDir    := -1
+        trEntry  := entry
+        trSL     := sl
+        trTP1    := entry - risk * tp1Mult
+        trTP2    := entry - risk * tp2Mult
+        trTP3    := entry - risk * tp3Mult
+        trTrail  := entry + atrVal * atrTrail
+        trHi     := high
+        trLo     := low
+        trBars   := 0
+        trTPHit  := 0
+        tpHitEvt := false; slHitEvt := false; exitNowEvt := false
+        exitState := "ACTIVE"; exitReasons := ""
+        if visLvl
+            lEntry := line.new(bar_index, entry, bar_index, entry, color=color.new(cNeutral, 40), width=1, style=line.style_dashed)
+            lSL    := line.new(bar_index, sl,     bar_index, sl,     color=cUp,   width=1, style=line.style_dashed)
+            lTP1   := line.new(bar_index, trTP1,  bar_index, trTP1,  color=cDown, width=1, style=line.style_dashed)
+            lTP2   := line.new(bar_index, trTP2,  bar_index, trTP2,  color=cDown, width=1, style=line.style_dashed)
+            lTP3   := line.new(bar_index, trTP3,  bar_index, trTP3,  color=cDown, width=1, style=line.style_dashed)
+        if visTrail
+            lTrail := line.new(bar_index, trTrail, bar_index, trTrail, color=cNeonWarn, width=2, style=line.style_dotted)
+        if visSig
+            label.new(bar_index, high, "SELL  Entry " + tostring(entry, "#.##"), style=label.style_label_down, color=cDown, textcolor=color.white, size=size.small, yloc=yloc.abovebar)
+
+// ---- Manage active trade ----
+if trActive
+    trBars := trBars + 1
+    trHi := math.max(trHi, high)
+    trLo := math.min(trLo, low)
+
+    // Trailing stop — only tightens / moves in favor, never away
+    if trDir == 1
+        newTrail = trHi - atrVal * atrTrail
+        if newTrail > trTrail
+            trTrail := newTrail
+    else
+        newTrail = trLo + atrVal * atrTrail
+        if newTrail < trTrail
+            trTrail := newTrail
+
+    // Update level lines
+    if visLvl
+        if not na(lEntry): line.set_xy2(lEntry, bar_index, trEntry)
+        if not na(lSL):    line.set_xy2(lSL,    bar_index, trSL)
+        if not na(lTP1):   line.set_xy2(lTP1,   bar_index, trTP1)
+        if not na(lTP2):   line.set_xy2(lTP2,   bar_index, trTP2)
+        if not na(lTP3):   line.set_xy2(lTP3,   bar_index, trTP3)
+    if visTrail and not na(lTrail)
+        line.set_xy2(lTrail, bar_index, trTrail)
+
+    // Unrealized P&L
+    unRealized      = trDir == 1 ? (close - trEntry) : (trEntry - close)
+    unRealizedPct   = trEntry != 0 ? unRealized / trEntry * 100 : 0
+
+    // Take-profit / stop-loss hit detection
+    tpHitEvt := false
+    slHitEvt := false
+    exitNowEvt := false
+
+    if trDir == 1
+        if trTPHit < 1 and high >= trTP1
+            trTPHit := 1; tpHitEvt := true
+        if trTPHit < 2 and high >= trTP2
+            trTPHit := 2; tpHitEvt := true
+        if trTPHit < 3 and high >= trTP3
+            trTPHit := 3; tpHitEvt := true
+        if low <= trSL
+            slHitEvt := true
+        if low <= trTrail and trTrail > trEntry - atrVal * atrSL
+            exitNowEvt := true
+    else
+        if trTPHit < 1 and low <= trTP1
+            trTPHit := 1; tpHitEvt := true
+        if trTPHit < 2 and low <= trTP2
+            trTPHit := 2; tpHitEvt := true
+        if trTPHit < 3 and low <= trTP3
+            trTPHit := 3; tpHitEvt := true
+        if high >= trSL
+            slHitEvt := true
+        if high >= trTrail and trTrail < trEntry + atrVal * atrSL
+            exitNowEvt := true
+
+    // Exit-warning engine
+    warn := 0
+    reasons := ""
+    long = trDir == 1
+    if extMom and ((long and rsiDn and rsiVal < 50) or (not long and rsiUp and rsiVal > 50))
+        warn := warn + 1; reasons := reasons + "Momentum weakening; "
+    if ((long and macdHistDn and macdHist < 0) or (not long and macdHistUp and macdHist > 0))
+        warn := warn + 1; reasons := reasons + "MACD momentum shift; "
+    if extStruct and ((long and bearBOS) or (not long and bullBOS))
+        warn := warn + 1; reasons := reasons + "Market structure break; "
+    if extOpposite and ((long and sellSig) or (not long and buySig))
+        warn := warn + 1; reasons := reasons + "Opposite signal forming; "
+    if extVWAP and ((long and pxBelowVWAP) or (not long and pxAboveVWAP))
+        reasons := reasons + (long ? "VWAP support lost; " : "VWAP resistance lost; ")
+        warn := warn + 1
+    if atrVal > atrVal[1] * 1.5
+        warn := warn + 1; reasons := reasons + "Volatility spike; "
+    if long and not na(sh) and high >= sh * (1 - atrVal / 1000)
+        warn := warn + 1; reasons := reasons + "Near resistance zone; "
+    if not long and not na(sl) and low <= sl * (1 + atrVal / 1000)
+        warn := warn + 1; reasons := reasons + "Near support zone; "
+
+    // Resolve exit state (SL/EXIT NOW close the trade; TP does not close)
+    if slHitEvt
+        exitState := "SL HIT"
+    else if exitNowEvt
+        exitState := "EXIT NOW"
+    else if tpHitEvt and trTPHit == 3
+        exitState := "TP HIT (3/3)"
+    else if tpHitEvt and trTPHit == 2
+        exitState := "TP HIT (2/3)"
+    else if tpHitEvt
+        exitState := "TP HIT (1/3)"
+    else if warn >= soonN
+        exitState := "EXIT SOON"
+    else if warn >= watchN
+        exitState := "WATCH EXIT"
+    else
+        exitState := "HOLD"
+
+    exitReasons := reasons
+
+    // ---- Close trade on SL / EXIT NOW ----
+    if slHitEvt or exitNowEvt
+        exitPx = slHitEvt ? trSL : trTrail
+        gross  = trDir == 1 ? (exitPx - trEntry) : (trEntry - exitPx)
+        cost   = trEntry * (commPct + slippPct) / 100 * 2
+        pnl    = gross - cost
+        rr     = trDir == 1 ? (trTP1 - trEntry) / (trEntry - trSL) : (trEntry - trTP1) / (trSL - trEntry)
+        totTrades := totTrades + 1
+        sumRR := sumRR + rr
+        if pnl > 0
+            winTrades := winTrades + 1
+            grossProf := grossProf + pnl
+        else
+            lossTrades := lossTrades + 1
+            grossLoss := grossLoss + math.abs(pnl)
+        equity := equity + pnl
+        peakEq := math.max(peakEq, equity)
+        dd = peakEq - equity
+        if dd > maxDD
+            maxDD := dd
+
+        trActive := false
+        trDir := 0
+        if not na(lEntry): line.delete(lEntry); lEntry := na
+        if not na(lSL):    line.delete(lSL);    lSL := na
+        if not na(lTP1):   line.delete(lTP1);   lTP1 := na
+        if not na(lTP2):   line.delete(lTP2);   lTP2 := na
+        if not na(lTP3):   line.delete(lTP3);   lTP3 := na
+        if not na(lTrail): line.delete(lTrail); lTrail := na
+        exitState := slHitEvt ? "SL HIT" : "EXIT NOW"
+        exitReasons := slHitEvt ? "Stop loss triggered" : (exitReasons == "" ? "Trailing stop triggered" : exitReasons)
+    else
+        // keep trade open; mark TP hit visually
+        if tpHitEvt and visExit
+            label.new(bar_index, close, "TP" + tostring(trTPHit), style=label.style_label_center, color=cNeonWarn, textcolor=color.black, size=size.tiny, yloc=yloc.abovebar)
+
+// Performance metrics (real, from virtual trade log)
+winRate   = totTrades > 0 ? round(winTrades / totTrades * 100) : 0
+profFact  = grossLoss > 0 ? grossProf / grossLoss : (grossProf > 0 ? 100 : 0)
+maxDDPct  = peakEq > 0 ? round(maxDD / peakEq * 100) : 0
+avgRR     = totTrades > 0 ? sumRR / totTrades : 0
+
+// ═════════════════════════════════════════════════════════════════════════════
+// SESSION / UI HELPERS
+// ═════════════════════════════════════════════════════════════════════════════
+sessH = hour(time)
+sessStr = sessH >= 0 and sessH < 8   ? "Asia" :
+          sessH >= 8 and sessH < 16  ? "Europe" :
+          sessH >= 16 and sessH < 22 ? "US/NY"  : "Extended"
+
+dashPos = dashPosS == "top_left"    ? position.top_left :
+          dashPosS == "bottom_right"? position.bottom_right :
+          dashPosS == "bottom_left" ? position.bottom_left : position.top_right
+dashSize = dashSizeS == "Small" ? size.small : dashSizeS == "Large" ? size.large : size.normal
+
+// ═════════════════════════════════════════════════════════════════════════════
+// CHART VISUALS
+// ═════════════════════════════════════════════════════════════════════════════
+// Signal markers
+plotshape(buySig and visSig,  "BUY Signal",  shape.triangleup,   location.belowbar, cUp,   size=size.small)
+plotshape(sellSig and visSig, "SELL Signal", shape.triangledown, location.abovebar, cDown, size=size.small)
+
+// Exit warning markers
+plotshape(trActive and exitState == "EXIT NOW" and visExit, "EXIT NOW", shape.xcross, location.abovebar, cDown, size=size.tiny)
+plotshape(trActive and exitState == "EXIT SOON" and visExit, "EXIT SOON", shape.diamond, location.abovebar, cNeonWarn, size=size.tiny)
+plotshape(trActive and exitState == "WATCH EXIT" and visExit, "WATCH EXIT", shape.circle, location.abovebar, cNeonInfo, size=size.tiny)
+
+// Support / Resistance zones (latest confirmed swings)
+var box bxRes = na
+var box bxSup = na
+if visSR
+    if not na(ph)
+        if not na(bxRes): box.delete(bxRes)
+        bxRes := box.new(bar_index - swingLen, ph, bar_index, ph * 0.9985, border_color=cNeonWarn, bgcolor=cZoneWarn)
+    if not na(pl)
+        if not na(bxSup): box.delete(bxSup)
+        bxSup := box.new(bar_index - swingLen, pl * 1.0015, bar_index, pl, border_color=cNeonBuy, bgcolor=cZoneBuy)
+
+// FVG zones (latest only)
+var box bxFVG = na
+if visStruct and useFVG
+    if bullFVG
+        if not na(bxFVG): box.delete(bxFVG)
+        bxFVG := box.new(bar_index - 2, low, bar_index, high[2], border_color=cUp, bgcolor=color.new(cUp, 85))
+    else if bearFVG
+        if not na(bxFVG): box.delete(bxFVG)
+        bxFVG := box.new(bar_index - 2, low[2], bar_index, high, border_color=cDown, bgcolor=color.new(cDown, 85))
+
+// ═════════════════════════════════════════════════════════════════════════════
+// DASHBOARD TABLE
+// ═════════════════════════════════════════════════════════════════════════════
+var table dt = na
+if showDash and na(dt)
+    dt := table.new(dashPos, 3, 37, bgcolor=cPanel, border_width=1, border_color=color.rgb(55, 55, 65))
+
+if showDash and not na(dt) and barstate.islast
+    // helper row filler (inline)
+    // Section A — System
+    table.cell(dt, 0, 0, "QUANTFLOW AI PRO", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 0, "ONLINE", cUp, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 0, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 0, 1, "Symbol", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 1, syminfo.tickerid, cText, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 1, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 0, 2, "Timeframe", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 2, timeframe.period, cText, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 2, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 0, 3, "Session", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 3, sessStr, cText, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 3, "", cText, dashSize, align.left, cPanel)
+
+    // Section B — Market Analysis
+    table.cell(dt, 0, 4, "MARKET ANALYSIS", cNeonInfo, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 4, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 4, "", cText, dashSize, align.left, cPanel)
+    tCol = trendBull ? cUp : trendBear ? cDown : cNeutral
+    tTxt = trendBull ? "BULLISH" : trendBear ? "BEARISH" : "NEUTRAL"
+    table.cell(dt, 0, 5, "Trend (EMA)", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 5, tTxt, tCol, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 5, "", cText, dashSize, align.left, cPanel)
+    sCol = structBull ? cUp : structBear ? cDown : cNeutral
+    sTxt = structBull ? "BULLISH" : structBear ? "BEARISH" : "RANGING"
+    table.cell(dt, 0, 6, "Structure", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 6, sTxt, sCol, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 6, "", cText, dashSize, align.left, cPanel)
+    mCol = macdBull ? cUp : macdBear ? cDown : cNeutral
+    mTxt = macdBull ? "STRONG" : macdBear ? "WEAK" : "NEUTRAL"
+    table.cell(dt, 0, 7, "Momentum", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 7, mTxt, mCol, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 7, "", cText, dashSize, align.left, cPanel)
+    vCol = atrVal > atrVal[1] * 1.2 ? cDown : cUp
+    table.cell(dt, 0, 8, "Volatility (ATR)", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 8, vCol == cDown ? "ELEVATED" : "NORMAL", vCol, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 8, "", cText, dashSize, align.left, cPanel)
+    volCol = volStrong ? cUp : cNeutral
+    table.cell(dt, 0, 9, "Volume", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 9, volStrong ? "STRONG (" + tostring(round(relVolume * 100)) + "% avg)" : "AVERAGE", volCol, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 9, "", cText, dashSize, align.left, cPanel)
+    htfCol = htfBull ? cUp : htfBear ? cDown : cNeutral
+    htfTxt = htfBull ? "BULLISH" : htfBear ? "BEARISH" : "NEUTRAL"
+    table.cell(dt, 0, 10, "HTF Trend (" + htfTF + "m)", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 10, htfTxt, htfCol, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 10, "", cText, dashSize, align.left, cPanel)
+
+    // Section C — Trade Signal
+    table.cell(dt, 0, 11, "TRADE SIGNAL", cNeonInfo, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 11, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 11, "", cText, dashSize, align.left, cPanel)
+    if buySig
+        sigTxt = "BUY"; sigCol = cUp
+    else if sellSig
+        sigTxt = "SELL"; sigCol = cDown
+    else if devBuy
+        sigTxt = "DEVELOPING BUY"; sigCol = cNeonWarn
+    else if devSell
+        sigTxt = "DEVELOPING SELL"; sigCol = cNeonWarn
+    else
+        sigTxt = "WAIT"; sigCol = cNeutral
+    confTxt = buySig ? tostring(confBuy) + "%" : sellSig ? tostring(confSell) + "%" : "-"
+    confCol = buySig ? cUp : sellSig ? cDown : cTextDim
+    qual = confBuy >= 85 or confSell >= 85 ? "PREMIUM" : (confBuy >= 70 or confSell >= 70 ? "HIGH" : "STANDARD")
+    qualCol = qual == "PREMIUM" ? cUp : qual == "HIGH" ? cNeonWarn : cNeutral
+    entryTxt = not na(trEntry) ? tostring(trEntry, "#.##") : "-"
+    table.cell(dt, 0, 12, "Signal", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 12, sigTxt, sigCol, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 12, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 0, 13, "Confidence", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 13, confTxt, confCol, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 13, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 0, 14, "Quality", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 14, qual, qualCol, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 14, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 0, 15, "Entry Price", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 15, entryTxt, cText, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 15, "", cText, dashSize, align.left, cPanel)
+
+    // Section D — Trade Management
+    table.cell(dt, 0, 16, "TRADE MANAGEMENT", cNeonInfo, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 16, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 16, "", cText, dashSize, align.left, cPanel)
+    slTxt = not na(trSL) ? tostring(trSL, "#.##") : "-"
+    tp1Txt = not na(trTP1) ? tostring(trTP1, "#.##") : "-"
+    tp2Txt = not na(trTP2) ? tostring(trTP2, "#.##") : "-"
+    tp3Txt = not na(trTP3) ? tostring(trTP3, "#.##") : "-"
+    rrRaw = not na(trSL) and trEntry != 0 ? (trDir == 1 ? (trTP1 - trEntry) : (trEntry - trTP1)) / math.abs(trEntry - trSL) : na
+    rrTxt = not na(rrRaw) ? tostring(rrRaw, "#.#") + ":1" : "-"
+    trailTxt = not na(trTrail) ? tostring(trTrail, "#.##") : "-"
+    table.cell(dt, 0, 17, "Stop Loss", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 17, slTxt, cDown, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 17, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 0, 18, "TP1", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 18, tp1Txt, cUp, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 18, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 0, 19, "TP2", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 19, tp2Txt, cUp, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 19, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 0, 20, "TP3", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 20, tp3Txt, cUp, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 20, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 0, 21, "Risk : Reward", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 21, rrTxt, cText, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 21, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 0, 22, "Trailing Stop", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 22, trailTxt, cNeonWarn, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 22, "", cText, dashSize, align.left, cPanel)
+
+    // Section E — Exit Intelligence
+    table.cell(dt, 0, 23, "EXIT INTELLIGENCE", cNeonInfo, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 23, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 23, "", cText, dashSize, align.left, cPanel)
+    exCol = exitState == "HOLD" ? cUp : exitState == "WATCH EXIT" ? cNeonInfo : exitState == "EXIT SOON" ? cNeonWarn : exitState == "EXIT NOW" ? cDown : exitState == "TP HIT" or str.contains(exitState, "TP HIT") ? cUp : exitState == "SL HIT" ? cDown : cNeutral
+    trStat = trActive ? "ACTIVE (" + tostring(trDir == 1 ? "LONG" : "SHORT") + ")" : "FLAT"
+    table.cell(dt, 0, 24, "Exit Status", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 24, exitState, exCol, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 24, trStat, cTextDim, dashSize, align.left, cPanel)
+    reaTxt = exitReasons == "" ? (trActive ? "None" : "No active trade") : exitReasons
+    table.cell(dt, 0, 25, "Exit Reasons", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 25, reaTxt, cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 25, "", cText, dashSize, align.left, cPanel)
+    upTxt = trActive ? (tostring(unRealized, "#.##") + "  (" + tostring(unRealizedPct, "#.##") + "%)") : "-"
+    upCol = trActive ? (unRealized >= 0 ? cUp : cDown) : cTextDim
+    table.cell(dt, 0, 26, "Unrealized P&L", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 26, upTxt, upCol, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 26, "", cText, dashSize, align.left, cPanel)
+
+    // Section F — Performance
+    table.cell(dt, 0, 27, "PERFORMANCE (paper log)", cNeonInfo, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 27, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 27, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 0, 28, "Total Trades", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 28, tostring(totTrades), cText, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 28, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 0, 29, "Winning", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 29, tostring(winTrades), cUp, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 29, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 0, 30, "Losing", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 30, tostring(lossTrades), cDown, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 30, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 0, 31, "Win Rate", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 31, tostring(winRate) + "%", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 31, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 0, 32, "Profit Factor", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 32, grossLoss > 0 ? tostring(profFact, "#.##") : "-", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 32, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 0, 33, "Max Drawdown", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 33, peakEq > 0 ? tostring(maxDDPct) + "%" : "-", cDown, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 33, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 0, 34, "Avg R:R", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 34, totTrades > 0 ? tostring(avgRR, "#.##") + ":1" : "-", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 34, "", cText, dashSize, align.left, cPanel)
+    table.cell(dt, 0, 35, "Net Profit", cTextDim, dashSize, align.left, cPanel)
+    table.cell(dt, 1, 35, tostring(equity, "#.##"), equity >= 0 ? cUp : cDown, dashSize, align.left, cPanel)
+    table.cell(dt, 2, 35, "", cText, dashSize, align.left, cPanel)
+
+// ═════════════════════════════════════════════════════════════════════════════
+// PLOTS (background context, optional)
+// ═════════════════════════════════════════════════════════════════════════════
+plot(emaF, "EMA Fast", color=cNeutral, linewidth=1)
+plot(emaM, "EMA Medium", color=cNeutral, linewidth=1)
+plot(emaS, "EMA Slow (Trend)", color=cNeutral, linewidth=2)
+plot(vwapVal, "VWAP", color=cNeonInfo, linewidth=1)
+
+// ═════════════════════════════════════════════════════════════════════════════
+// ALERTS
+// ═════════════════════════════════════════════════════════════════════════════
+alertcondition(alBuy and buySig, "QUANTFLOW BUY Signal",
+    "QUANTFLOW AI PRO • BUY • {{ticker}} {{timeframe}} • Entry " + tostring(close, "#.##") + " • Conf " + tostring(confBuy) + "%")
+alertcondition(alSell and sellSig, "QUANTFLOW SELL Signal",
+    "QUANTFLOW AI PRO • SELL • {{ticker}} {{timeframe}} • Entry " + tostring(close, "#.##") + " • Conf " + tostring(confSell) + "%")
+alertcondition(alTP and trActive and tpHitEvt, "QUANTFLOW Take Profit Hit",
+    "QUANTFLOW AI PRO • TP" + tostring(trTPHit) + " HIT • {{ticker}} {{timeframe}}")
+alertcondition(alSL and trActive and slHitEvt, "QUANTFLOW Stop Loss Hit",
+    "QUANTFLOW AI PRO • SL HIT • {{ticker}} {{timeframe}}")
+alertcondition(alExit and trActive and (exitState == "EXIT NOW" or exitState == "EXIT SOON"), "QUANTFLOW Exit Warning",
+    "QUANTFLOW AI PRO • " + exitState + " • {{ticker}} {{timeframe}} • " + exitReasons)
+
+// ═════════════════════════════════════════════════════════════════════════════
+// END — QUANTFLOW AI PRO
+// ═════════════════════════════════════════════════════════════════════════════
