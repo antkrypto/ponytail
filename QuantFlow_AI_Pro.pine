@@ -1,47 +1,39 @@
 //@version=6
-indicator("QUANTFLOW AI PRO", overlay=true,
-    max_labels_count=500, max_lines_count=140, max_boxes_count=140)
+indicator("QUANTFLOW AI PRO", overlay=true, max_labels_count=500, max_lines_count=140, max_boxes_count=140)
 
-// ═════════════════════════════════════════════════════════════════════════════
-// PAINTING PALETTE — dark charcoal / black, white & grey, neon accents, NO purple
-// ═════════════════════════════════════════════════════════════════════════════
-cBg      = color.rgb(16, 16, 20)   // near black
-cPanel   = color.rgb(24, 24, 30)   // charcoal panel
-cText    = color.rgb(228, 228, 232) // white
-cTextDim = color.rgb(148, 148, 158) // grey
-cNeonBuy = color.rgb(0, 240, 170)   // neon mint (BUY)
-cNeonSell= color.rgb(255, 55, 65)   // neon red (SELL)
-cNeonWarn= color.rgb(255, 176, 0)   // amber (warnings)
-cNeonInfo= color.rgb(0, 190, 255)   // cyan (info)
+// Palette — dark charcoal / black, white & grey, neon accents, NO purple
+cBg      = color.rgb(16, 16, 20)
+cPanel   = color.rgb(24, 24, 30)
+cText    = color.rgb(228, 228, 232)
+cTextDim = color.rgb(148, 148, 158)
+cNeonBuy = color.rgb(0, 240, 170)
+cNeonSell= color.rgb(255, 55, 65)
+cNeonWarn= color.rgb(255, 176, 0)
+cNeonInfo= color.rgb(0, 190, 255)
 cUp      = color.rgb(0, 220, 160)
 cDown    = color.rgb(255, 65, 80)
 cNeutral = color.rgb(110, 110, 120)
 cZoneBuy = color.new(cNeonBuy, 85)
 cZoneSell= color.new(cNeonSell, 85)
 cZoneWarn= color.new(cNeonWarn, 85)
-cLineDim = color.rgb(70, 70, 80)
 
-// ═════════════════════════════════════════════════════════════════════════════
-// INPUTS
-// ═════════════════════════════════════════════════════════════════════════════
-grpSig = "═ SIGNAL ENGINE"
-confThreshold = input.int(75, "Confidence Threshold (0-100)", minval=1, maxval=100, group=grpSig,
-    tooltip="Minimum confluence score required to fire a signal. Higher = fewer, higher-quality signals.")
+// Inputs
+grpSig = "SIGNAL ENGINE"
+confThreshold = input.int(75, "Confidence Threshold (0-100)", minval=1, maxval=100, group=grpSig)
 useTrend = input.bool(true, "Require EMA Trend Alignment", group=grpSig)
 useStruct = input.bool(true, "Require Market Structure Confirmation", group=grpSig)
 useVol = input.bool(true, "Require Volume Confirmation", group=grpSig)
 useHTF = input.bool(true, "Require Higher-Timeframe Trend Confirmation", group=grpSig)
 
-grpEma = "═ TREND — EMA"
+grpEma = "TREND — EMA"
 emaFast = input.int(20, "EMA Fast", group=grpEma)
 emaMed  = input.int(50, "EMA Medium", group=grpEma)
 emaSlow = input.int(200, "EMA Slow / Trend", group=grpEma)
 htfTF   = input.string("60", "Higher-Timeframe (minutes)", group=grpEma)
 
-grpVwap = "═ VWAP"
-// Session-anchored VWAP (resets each day; no lookahead)
+grpVwap = "VWAP"
 
-grpMom = "═ MOMENTUM — RSI / MACD"
+grpMom = "MOMENTUM — RSI / MACD"
 rsiLen     = input.int(14, "RSI Length", group=grpMom)
 rsiOb      = input.int(70, "RSI Overbought", group=grpMom)
 rsiOs      = input.int(30, "RSI Oversold", group=grpMom)
@@ -49,32 +41,32 @@ macdFast   = input.int(12, "MACD Fast", group=grpMom)
 macdSlow   = input.int(26, "MACD Slow", group=grpMom)
 macdSignal = input.int(9,  "MACD Signal", group=grpMom)
 
-grpAdx = "═ TREND STRENGTH — ADX"
+grpAdx = "TREND STRENGTH — ADX"
 adxLen = input.int(14, "ADX Length", group=grpAdx)
 adxThr = input.int(20, "ADX Trend Threshold", group=grpAdx)
 
-grpAtr = "═ VOLATILITY — ATR"
+grpAtr = "VOLATILITY — ATR"
 atrLen   = input.int(14, "ATR Length", group=grpAtr)
 atrSL    = input.float(1.5, "Stop Loss (ATR x)", step=0.1, group=grpAtr)
 atrTrail = input.float(2.0, "Trailing Stop (ATR x)", step=0.1, group=grpAtr)
 
-grpVol2 = "═ VOLUME"
+grpVol2 = "VOLUME"
 volLen   = input.int(20, "Volume Average Lookback", group=grpVol2)
 relVol   = input.float(1.2, "Relative Volume Threshold", step=0.1, group=grpVol2)
 
-grpStruct = "═ MARKET STRUCTURE"
+grpStruct = "MARKET STRUCTURE"
 swingLen   = input.int(10, "Swing Lookback", minval=3, maxval=100, group=grpStruct)
 useFVG     = input.bool(true, "Detect Fair Value Gaps", group=grpStruct)
 useLiqSweep= input.bool(true, "Detect Liquidity Sweeps", group=grpStruct)
 
-grpTP = "═ TAKE PROFIT / RISK"
+grpTP = "TAKE PROFIT / RISK"
 tp1Mult = input.float(1.0, "TP1 (Risk Multiple)", step=0.1, group=grpTP)
 tp2Mult = input.float(2.0, "TP2 (Risk Multiple)", step=0.1, group=grpTP)
 tp3Mult = input.float(3.0, "TP3 (Risk Multiple)", step=0.1, group=grpTP)
 commPct = input.float(0.10, "Commission % (per side)", step=0.01, group=grpTP)
 slippPct= input.float(0.05, "Slippage %", step=0.01, group=grpTP)
 
-grpExit = "═ EXIT ENGINE"
+grpExit = "EXIT ENGINE"
 extOpposite = input.bool(true, "Exit Warning: Opposite Signal", group=grpExit)
 extVWAP     = input.bool(true, "Exit Warning: VWAP Loss / Recovery", group=grpExit)
 extStruct   = input.bool(true, "Exit Warning: Structure Break", group=grpExit)
@@ -82,12 +74,12 @@ extMom      = input.bool(true, "Exit Warning: Momentum Weakening", group=grpExit
 watchN      = input.int(1, "Warnings → WATCH EXIT", minval=1, maxval=6, group=grpExit)
 soonN       = input.int(3, "Warnings → EXIT SOON", minval=1, maxval=6, group=grpExit)
 
-grpDash = "═ DASHBOARD"
+grpDash = "DASHBOARD"
 showDash   = input.bool(true, "Show Dashboard", group=grpDash)
 dashPosS   = input.string("top_right", "Position", options=["top_right","top_left","bottom_right","bottom_left"], group=grpDash)
 dashSizeS  = input.string("Normal", "Text Size", options=["Small","Normal","Large"], group=grpDash)
 
-grpVis = "═ CHART VISUALS"
+grpVis = "CHART VISUALS"
 visSig   = input.bool(true, "Buy/Sell Markers", group=grpVis)
 visLvl   = input.bool(true, "Entry / SL / TP Lines", group=grpVis)
 visTrail = input.bool(true, "Trailing Stop Line", group=grpVis)
@@ -95,25 +87,21 @@ visSR    = input.bool(true, "Support/Resistance Zones", group=grpVis)
 visStruct= input.bool(true, "Structure (BOS/CHoCH/FVG)", group=grpVis)
 visExit  = input.bool(true, "Exit Warning Markers", group=grpVis)
 
-grpAler = "═ ALERTS"
+grpAler = "ALERTS"
 alBuy   = input.bool(true, "Alert: BUY Signal", group=grpAler)
 alSell  = input.bool(true, "Alert: SELL Signal", group=grpAler)
 alTP    = input.bool(true, "Alert: Take Profit Hit", group=grpAler)
 alSL    = input.bool(true, "Alert: Stop Loss Hit", group=grpAler)
 alExit  = input.bool(true, "Alert: Exit Warning", group=grpAler)
 
-// ═════════════════════════════════════════════════════════════════════════════
-// CORE CALCULATIONS — confirmed close data only (no repainting)
-// ═════════════════════════════════════════════════════════════════════════════
+// Core calculations — confirmed close data only (no repainting)
 emaF = ta.ema(close, emaFast)
 emaM = ta.ema(close, emaMed)
 emaS = ta.ema(close, emaSlow)
 
 trendBull = close > emaF and emaF > emaM and emaM > emaS
 trendBear = close < emaF and emaF < emaM and emaM < emaS
-trendNeu  = not trendBull and not trendBear
 
-// Session-anchored VWAP (resets each day; cumulative, no lookahead)
 newDay = ta.change(time("D")) != 0
 var float cvTypVol = 0.0
 var float cvVol    = 0.0
@@ -126,7 +114,6 @@ vwapVal = cvVol > 0 ? cvTypVol / cvVol : na
 pxAboveVWAP = not na(vwapVal) and close > vwapVal
 pxBelowVWAP = not na(vwapVal) and close < vwapVal
 
-// RSI / MACD
 rsiVal = ta.rsi(close, rsiLen)
 rsiUp  = rsiVal > rsiVal[1]
 rsiDn  = rsiVal < rsiVal[1]
@@ -136,19 +123,15 @@ macdBear = macdLine < macdSigLine and macdHist < 0
 macdHistUp   = macdHist > macdHist[1]
 macdHistDn   = macdHist < macdHist[1]
 
-// ADX / DI
 [pDI, mDI, adxVal] = ta.dmi(adxLen)
 strongTrend = adxVal > adxThr
 
-// ATR
 atrVal = ta.atr(atrLen)
 
-// Volume / Relative Volume
 volAvg = ta.sma(volume, volLen)
 relVolume = volAvg > 0 ? volume / volAvg : 1.0
 volStrong = relVolume >= relVol
 
-// Swing highs / lows (confirmed pivots, no repainting)
 ph = ta.pivothigh(high, swingLen, swingLen)
 pl = ta.pivotlow(low, swingLen, swingLen)
 var float sh = na
@@ -161,15 +144,12 @@ if not na(pl)
 bullBOS = not na(sh) and high > sh
 bearBOS = not na(sl) and low < sl
 
-// CHoCH: structure break in the direction of an emerging trend while prior trend opposed
 bullCHOCH = bullBOS and trendBear[1]
 bearCHOCH = bearBOS and trendBull[1]
 
-// Fair Value Gaps (3-candle imbalance)
 bullFVG = useFVG and low > high[2]
 bearFVG = useFVG and high < low[2]
 
-// Liquidity sweeps: wick beyond recent swing, close back inside
 recentHi = ta.highest(high, swingLen)[1]
 recentLo = ta.lowest(low, swingLen)[1]
 bullSweep = useLiqSweep and not na(recentHi) and high > recentHi and close < recentHi
@@ -178,14 +158,10 @@ bearSweep = useLiqSweep and not na(recentLo) and low < recentLo and close > rece
 structBull = bullBOS or bullCHOCH or bullFVG or bullSweep
 structBear = bearBOS or bearCHOCH or bearFVG or bearSweep
 
-// Higher-timeframe confirmation (no lookahead)
 htfBull = request.security(syminfo.tickerid, htfTF, close > ta.ema(close, emaSlow), lookahead=barmerge.lookahead_off)
 htfBear = request.security(syminfo.tickerid, htfTF, close < ta.ema(close, emaSlow), lookahead=barmerge.lookahead_off)
 
-// ═════════════════════════════════════════════════════════════════════════════
-// CONFLUENCE SCORING (0-100)
-// ═════════════════════════════════════════════════════════════════════════════
-// BUY score
+// Confluence scoring (0-100)
 bBuy = 0
 mBuy = 0
 if useTrend
@@ -215,7 +191,6 @@ if useHTF
         bBuy += 10
 confBuy = mBuy > 0 ? round(bBuy / mBuy * 100) : 0
 
-// SELL score (mirror)
 bSell = 0
 mSell = 0
 if useTrend
@@ -245,26 +220,22 @@ if useHTF
         bSell += 10
 confSell = mSell > 0 ? round(bSell / mSell * 100) : 0
 
-// Confirmed signals (close-based, no repainting)
 buySig  = confBuy >= confThreshold and (not useTrend or trendBull) and (not useStruct or structBull) and (not useVol or volStrong) and (not useHTF or htfBull)
 sellSig = confSell >= confThreshold and (not useTrend or trendBear) and (not useStruct or structBear) and (not useVol or volStrong) and (not useHTF or htfBear)
 
-// Developing setups (approaching threshold)
 devBuy  = not buySig and confBuy >= confThreshold - 15 and confBuy < confThreshold
 devSell = not sellSig and confSell >= confThreshold - 15 and confSell < confThreshold
 
-// ═════════════════════════════════════════════════════════════════════════════
-// TRADE MANAGEMENT ENGINE (virtual / paper tracking)
-// ═════════════════════════════════════════════════════════════════════════════
+// Trade management engine (virtual / paper tracking)
 var bool   trActive = false
-var int    trDir    = 0        // 1 long, -1 short, 0 flat
+var int    trDir    = 0
 var float  trEntry  = na
 var float  trSL     = na
 var float  trTP1    = na
 var float  trTP2    = na
 var float  trTP3    = na
 var float  trTrail  = na
-var int    trTPHit  = 0        // 0..3
+var int    trTPHit  = 0
 var float  trHi     = na
 var float  trLo     = na
 var int    trBars   = 0
@@ -294,7 +265,6 @@ var line lTP2   = na
 var line lTP3   = na
 var line lTrail = na
 
-// ---- Open new trade (only when flat) ----
 if not trActive
     if buySig
         risk   = atrVal * atrSL
@@ -359,13 +329,11 @@ if not trActive
         if visSig
             label.new(bar_index, high, "SELL  Entry " + tostring(entry, "#.##"), style=label.style_label_down, color=cDown, textcolor=color.white, size=size.small, yloc=yloc.abovebar)
 
-// ---- Manage active trade ----
 if trActive
     trBars := trBars + 1
     trHi := math.max(trHi, high)
     trLo := math.min(trLo, low)
 
-    // Trailing stop — only tightens / moves in favor, never away
     if trDir == 1
         newTrail = trHi - atrVal * atrTrail
         if newTrail > trTrail
@@ -375,7 +343,6 @@ if trActive
         if newTrail < trTrail
             trTrail := newTrail
 
-    // Update level lines
     if visLvl
         if not na(lEntry)
             line.set_xy2(lEntry, bar_index, trEntry)
@@ -390,11 +357,9 @@ if trActive
     if visTrail and not na(lTrail)
         line.set_xy2(lTrail, bar_index, trTrail)
 
-    // Unrealized P&L
     unRealized      = trDir == 1 ? (close - trEntry) : (trEntry - close)
     unRealizedPct   = trEntry != 0 ? unRealized / trEntry * 100 : 0
 
-    // Take-profit / stop-loss hit detection
     tpHitEvt := false
     slHitEvt := false
     exitNowEvt := false
@@ -428,7 +393,6 @@ if trActive
         if high >= trTrail and trTrail < trEntry + atrVal * atrSL
             exitNowEvt := true
 
-    // Exit-warning engine
     warn := 0
     reasons := ""
     long = trDir == 1
@@ -457,7 +421,6 @@ if trActive
         warn := warn + 1
         reasons := reasons + "Near support zone; "
 
-    // Resolve exit state (SL/EXIT NOW close the trade; TP does not close)
     if slHitEvt
         exitState := "SL HIT"
     else if exitNowEvt
@@ -477,7 +440,6 @@ if trActive
 
     exitReasons := reasons
 
-    // ---- Close trade on SL / EXIT NOW ----
     if slHitEvt or exitNowEvt
         exitPx = slHitEvt ? trSL : trTrail
         gross  = trDir == 1 ? (exitPx - trEntry) : (trEntry - exitPx)
@@ -521,19 +483,14 @@ if trActive
         exitState := slHitEvt ? "SL HIT" : "EXIT NOW"
         exitReasons := slHitEvt ? "Stop loss triggered" : (exitReasons == "" ? "Trailing stop triggered" : exitReasons)
     else
-        // keep trade open; mark TP hit visually
         if tpHitEvt and visExit
             label.new(bar_index, close, "TP" + tostring(trTPHit), style=label.style_label_center, color=cNeonWarn, textcolor=color.black, size=size.tiny, yloc=yloc.abovebar)
 
-// Performance metrics (real, from virtual trade log)
 winRate   = totTrades > 0 ? round(winTrades / totTrades * 100) : 0
 profFact  = grossLoss > 0 ? grossProf / grossLoss : (grossProf > 0 ? 100 : 0)
 maxDDPct  = peakEq > 0 ? round(maxDD / peakEq * 100) : 0
 avgRR     = totTrades > 0 ? sumRR / totTrades : 0
 
-// ═════════════════════════════════════════════════════════════════════════════
-// SESSION / UI HELPERS
-// ═════════════════════════════════════════════════════════════════════════════
 sessH = hour
 sessStr = sessH >= 0 and sessH < 8   ? "Asia" :
           sessH >= 8 and sessH < 16  ? "Europe" :
@@ -544,19 +501,14 @@ dashPos = dashPosS == "top_left"    ? position.top_left :
           dashPosS == "bottom_left" ? position.bottom_left : position.top_right
 dashSize = dashSizeS == "Small" ? size.small : dashSizeS == "Large" ? size.large : size.normal
 
-// ═════════════════════════════════════════════════════════════════════════════
-// CHART VISUALS
-// ═════════════════════════════════════════════════════════════════════════════
-// Signal markers
+// Chart visuals
 plotshape(buySig and visSig,  "BUY Signal",  shape.triangleup,   location.belowbar, cUp,   size=size.small)
 plotshape(sellSig and visSig, "SELL Signal", shape.triangledown, location.abovebar, cDown, size=size.small)
 
-// Exit warning markers
 plotshape(trActive and exitState == "EXIT NOW" and visExit, "EXIT NOW", shape.xcross, location.abovebar, cDown, size=size.tiny)
 plotshape(trActive and exitState == "EXIT SOON" and visExit, "EXIT SOON", shape.diamond, location.abovebar, cNeonWarn, size=size.tiny)
 plotshape(trActive and exitState == "WATCH EXIT" and visExit, "WATCH EXIT", shape.circle, location.abovebar, cNeonInfo, size=size.tiny)
 
-// Support / Resistance zones (latest confirmed swings)
 var box bxRes = na
 var box bxSup = na
 if visSR
@@ -569,7 +521,6 @@ if visSR
             box.delete(bxSup)
         bxSup := box.new(bar_index - swingLen, pl * 1.0015, bar_index, pl, border_color=cNeonBuy, bgcolor=cZoneBuy)
 
-// FVG zones (latest only)
 var box bxFVG = na
 if visStruct and useFVG
     if bullFVG
@@ -581,16 +532,12 @@ if visStruct and useFVG
             box.delete(bxFVG)
         bxFVG := box.new(bar_index - 2, low[2], bar_index, high, border_color=cDown, bgcolor=color.new(cDown, 85))
 
-// ═════════════════════════════════════════════════════════════════════════════
-// DASHBOARD TABLE
-// ═════════════════════════════════════════════════════════════════════════════
+// Dashboard table
 var table dt = na
 if showDash and na(dt)
-    dt := table.new(dashPos, 3, 37, bgcolor=cPanel, border_width=1, border_color=color.rgb(55, 55, 65))
+    dt := table.new(position.top_right, 3, 37, bgcolor=cPanel, border_width=1, border_color=color.rgb(55, 55, 65))
 
 if showDash and not na(dt) and barstate.islast
-    // helper row filler (inline)
-    // Section A — System
     table.cell(dt, 0, 0, "QUANTFLOW AI PRO", cText, dashSize, align.left, cPanel)
     table.cell(dt, 1, 0, "ONLINE", cUp, dashSize, align.left, cPanel)
     table.cell(dt, 2, 0, "", cText, dashSize, align.left, cPanel)
@@ -604,7 +551,6 @@ if showDash and not na(dt) and barstate.islast
     table.cell(dt, 1, 3, sessStr, cText, dashSize, align.left, cPanel)
     table.cell(dt, 2, 3, "", cText, dashSize, align.left, cPanel)
 
-    // Section B — Market Analysis
     table.cell(dt, 0, 4, "MARKET ANALYSIS", cNeonInfo, dashSize, align.left, cPanel)
     table.cell(dt, 1, 4, "", cText, dashSize, align.left, cPanel)
     table.cell(dt, 2, 4, "", cText, dashSize, align.left, cPanel)
@@ -637,7 +583,6 @@ if showDash and not na(dt) and barstate.islast
     table.cell(dt, 1, 10, htfTxt, htfCol, dashSize, align.left, cPanel)
     table.cell(dt, 2, 10, "", cText, dashSize, align.left, cPanel)
 
-    // Section C — Trade Signal
     table.cell(dt, 0, 11, "TRADE SIGNAL", cNeonInfo, dashSize, align.left, cPanel)
     table.cell(dt, 1, 11, "", cText, dashSize, align.left, cPanel)
     table.cell(dt, 2, 11, "", cText, dashSize, align.left, cPanel)
@@ -674,7 +619,6 @@ if showDash and not na(dt) and barstate.islast
     table.cell(dt, 1, 15, entryTxt, cText, dashSize, align.left, cPanel)
     table.cell(dt, 2, 15, "", cText, dashSize, align.left, cPanel)
 
-    // Section D — Trade Management
     table.cell(dt, 0, 16, "TRADE MANAGEMENT", cNeonInfo, dashSize, align.left, cPanel)
     table.cell(dt, 1, 16, "", cText, dashSize, align.left, cPanel)
     table.cell(dt, 2, 16, "", cText, dashSize, align.left, cPanel)
@@ -704,7 +648,6 @@ if showDash and not na(dt) and barstate.islast
     table.cell(dt, 1, 22, trailTxt, cNeonWarn, dashSize, align.left, cPanel)
     table.cell(dt, 2, 22, "", cText, dashSize, align.left, cPanel)
 
-    // Section E — Exit Intelligence
     table.cell(dt, 0, 23, "EXIT INTELLIGENCE", cNeonInfo, dashSize, align.left, cPanel)
     table.cell(dt, 1, 23, "", cText, dashSize, align.left, cPanel)
     table.cell(dt, 2, 23, "", cText, dashSize, align.left, cPanel)
@@ -723,7 +666,6 @@ if showDash and not na(dt) and barstate.islast
     table.cell(dt, 1, 26, upTxt, upCol, dashSize, align.left, cPanel)
     table.cell(dt, 2, 26, "", cText, dashSize, align.left, cPanel)
 
-    // Section F — Performance
     table.cell(dt, 0, 27, "PERFORMANCE (paper log)", cNeonInfo, dashSize, align.left, cPanel)
     table.cell(dt, 1, 27, "", cText, dashSize, align.left, cPanel)
     table.cell(dt, 2, 27, "", cText, dashSize, align.left, cPanel)
@@ -752,17 +694,11 @@ if showDash and not na(dt) and barstate.islast
     table.cell(dt, 1, 35, tostring(equity, "#.##"), equity >= 0 ? cUp : cDown, dashSize, align.left, cPanel)
     table.cell(dt, 2, 35, "", cText, dashSize, align.left, cPanel)
 
-// ═════════════════════════════════════════════════════════════════════════════
-// PLOTS (background context, optional)
-// ═════════════════════════════════════════════════════════════════════════════
 plot(emaF, "EMA Fast", color=cNeutral, linewidth=1)
 plot(emaM, "EMA Medium", color=cNeutral, linewidth=1)
 plot(emaS, "EMA Slow (Trend)", color=cNeutral, linewidth=2)
 plot(vwapVal, "VWAP", color=cNeonInfo, linewidth=1)
 
-// ═════════════════════════════════════════════════════════════════════════════
-// ALERTS
-// ═════════════════════════════════════════════════════════════════════════════
 alertcondition(alBuy and buySig, "QUANTFLOW BUY Signal",
     "QUANTFLOW AI PRO • BUY • {{ticker}} {{timeframe}} • Entry " + tostring(close, "#.##") + " • Conf " + tostring(confBuy) + "%")
 alertcondition(alSell and sellSig, "QUANTFLOW SELL Signal",
@@ -773,7 +709,3 @@ alertcondition(alSL and trActive and slHitEvt, "QUANTFLOW Stop Loss Hit",
     "QUANTFLOW AI PRO • SL HIT • {{ticker}} {{timeframe}}")
 alertcondition(alExit and trActive and (exitState == "EXIT NOW" or exitState == "EXIT SOON"), "QUANTFLOW Exit Warning",
     "QUANTFLOW AI PRO • " + exitState + " • {{ticker}} {{timeframe}} • " + exitReasons)
-
-// ═════════════════════════════════════════════════════════════════════════════
-// END — QUANTFLOW AI PRO
-// ═════════════════════════════════════════════════════════════════════════════
