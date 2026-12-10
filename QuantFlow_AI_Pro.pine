@@ -137,7 +137,7 @@ macdHistUp   = macdHist > macdHist[1]
 macdHistDn   = macdHist < macdHist[1]
 
 // ADX / DI
-[pDI, mDI, adxVal] = ta.dmi(adxLen, adxLen)
+[pDI, mDI, adxVal] = ta.dmi(adxLen)
 strongTrend = adxVal > adxThr
 
 // ATR
@@ -484,7 +484,7 @@ avgRR     = totTrades > 0 ? sumRR / totTrades : 0
 // ═════════════════════════════════════════════════════════════════════════════
 // SESSION / UI HELPERS
 // ═════════════════════════════════════════════════════════════════════════════
-sessH = hour(time)
+sessH = hour
 sessStr = sessH >= 0 and sessH < 8   ? "Asia" :
           sessH >= 8 and sessH < 16  ? "Europe" :
           sessH >= 16 and sessH < 22 ? "US/NY"  : "Extended"
